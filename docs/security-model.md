@@ -393,3 +393,13 @@ Unknown nonzero key types retain raw bytes without synthesized typed material,
 subject to the existing optional-parameter restrictions. Canonical CBOR, input
 limits, exact consumed bytes, and known-algorithm material validation remain.
 This is WebAuthn-specific field validation, not a general-purpose COSE codec.
+
+## ML-DSA signature binding
+
+The standard verifier accepts one key type per signature and binds the AKP
+algorithm and public key length to the selected FIPS 204 parameter set. It
+verifies the original WebAuthn signed bytes using pure ML-DSA with empty
+context. Packed self attestation uses the credential key. Packed x5c binds
+the statement algorithm to the leaf public key's parameter set, independently
+of the credential algorithm and the issuer's certificate signature algorithm.
+The RP's configured trust policy evaluates the resulting certificate path.

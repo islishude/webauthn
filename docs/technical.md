@@ -126,7 +126,7 @@ Stored credential records should include at minimum:
 - attestation type and trust result when retained;
 - backup/discoverable/passkey-related extension results when available.
 
-Raw COSE bytes and typed EC2/RSA/OKP material are stored together without an
+Raw COSE bytes and typed EC2/RSA/OKP/AKP material are stored together without an
 adapter-owned `any` key handle. `backupEligible` is immutable after registration;
 `backupState`, signature counters, authorized UV initialization, and known
 authenticator-attachment changes use explicit conditional updates. Each update
@@ -137,6 +137,11 @@ decoding the stored raw COSE key rather than trusting serialized derivatives.
 COSE algorithm identifiers remain extensible but are bounded to Web IDL `long`.
 RSA material additionally enforces RFC 8230 minimal unsigned encoding and a
 2048–16384 bit modulus before signature verification.
+[RFC 9964](https://www.rfc-editor.org/rfc/rfc9964.html) defines AKP
+(`kty=7`) and the ML-DSA-44/65/87 identifiers (-48/-49/-50).
+The CBOR adapter requires exactly the key type, algorithm and byte-string public
+key for these credentials. The optional standard verifier uses Go's
+`crypto/mldsa` with the parameter set selected by the COSE algorithm.
 Ed448 (`-53`) is represented as typed OKP material and requires a caller
 signature adapter because `crypto/standard` does not implement Ed448. The
 repository retains the published Ed448 vector in its source inventory but does

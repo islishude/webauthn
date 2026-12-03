@@ -8,6 +8,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/sha512"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/islishude/webauthn/codec"
 	webcrypto "github.com/islishude/webauthn/crypto"
+	"github.com/islishude/webauthn/internal/mldsaalg"
 	"github.com/islishude/webauthn/protocol"
 )
 
@@ -75,6 +77,23 @@ func (v *Verifier) VerifySignature(ctx context.Context, input webcrypto.Signatur
 	}
 
 	signature := input.Signature.Bytes()
+	if params, ok := mldsaalg.Parameters(input.Algorithm); ok {
+		material := input.PublicKey
+		if material.AKP == nil || material.EC2 != nil || material.RSA != nil || material.OKP != nil || material.AKP.Algorithm != input.Algorithm {
+			return ErrInvalidPublicKey
+		}
+		key, err := mldsa.NewPublicKey(params, material.AKP.PublicKey)
+		if err != nil {
+			return fmt.Errorf("%w: %w", ErrInvalidPublicKey, err)
+		}
+		if err := mldsa.Verify(key, input.Signed, signature, nil); err != nil {
+			return fmt.Errorf("%w: %w", ErrInvalidSignature, err)
+		}
+		return nil
+	}
+	if input.PublicKey.AKP != nil {
+		return ErrInvalidPublicKey
+	}
 	switch input.Algorithm {
 	case protocol.AlgorithmES256, protocol.AlgorithmESP256:
 		return verifyECDSA(input.PublicKey, codec.EC2CurveP256, elliptic.P256(), stdcrypto.SHA256, input.Signed, signature)
@@ -167,6 +186,9 @@ func digest(hash stdcrypto.Hash, signed []byte) []byte {
 }
 
 func supported(algorithm protocol.COSEAlgorithmIdentifier) bool {
+	if _, ok := mldsaalg.Parameters(algorithm); ok {
+		return true
+	}
 	switch algorithm {
 	case protocol.AlgorithmEdDSA,
 		protocol.AlgorithmEd25519,

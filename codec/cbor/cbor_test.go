@@ -573,3 +573,53 @@ func equalBytes(a []byte, b []byte) bool {
 
 	return true
 }
+
+func TestAKPCredentialEncoding(t *testing.T) {
+	decoder := codeccbor.MustNewDecoder()
+	pub := bytes.Repeat([]byte{0x41}, 1312)
+	base := map[int]any{1: 7, 3: -48, -1: pub}
+	for name, mutate := range map[string]func(map[int]any){
+		"private":             func(k map[int]any) { k[-2] = make([]byte, 32) },
+		"kid":                 func(k map[int]any) { k[2] = []byte("id") },
+		"short":               func(k map[int]any) { k[-1] = pub[:1311] },
+		"long":                func(k map[int]any) { k[-1] = make([]byte, 1313) },
+		"missing":             func(k map[int]any) { delete(k, -1) },
+		"wrong CBOR type":     func(k map[int]any) { k[-1] = "public" },
+		"wrong parameter set": func(k map[int]any) { k[3] = -49 },
+		"wrong key type":      func(k map[int]any) { k[1] = 99 },
+		"EC algorithm":        func(k map[int]any) { k[3] = -7 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			fields := maps.Clone(base)
+			mutate(fields)
+			if _, err := decoder.DecodeCredentialPublicKey(mustCBOR(t, fields)); !errors.Is(err, codeccbor.ErrMalformedCBOR) {
+				t.Fatalf("error = %v", err)
+			}
+		})
+	}
+	custom := maps.Clone(base)
+	custom[3] = -65537
+	decoded, err := decoder.DecodeCredentialPublicKey(mustCBOR(t, custom))
+	if err != nil || decoded.Algorithm != -65537 {
+		t.Fatalf("custom AKP algorithm: %v", err)
+	}
+	raw := mustCBOR(t, base)
+	// Encode label 1 with a redundant argument byte.
+	nonCanonical := append([]byte{0xa3, 0x18, 0x01}, raw[2:]...)
+	if _, err := decoder.DecodeCredentialPublicKey(nonCanonical); !errors.Is(err, codeccbor.ErrMalformedCBOR) {
+		t.Fatal(err)
+	}
+	key, err := decoder.DecodeCredentialPublicKey(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clear(raw)
+	first := key.PublicKeyMaterial().AKP
+	if first == nil || first.Algorithm != -48 || !bytes.Equal(first.PublicKey, pub) {
+		t.Fatal("incorrect AKP material")
+	}
+	clear(first.PublicKey)
+	if !bytes.Equal(key.PublicKeyMaterial().AKP.PublicKey, pub) {
+		t.Fatal("AKP aliases accessor result")
+	}
+}

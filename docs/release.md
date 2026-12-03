@@ -29,6 +29,17 @@ Security fixes may tighten accepted behavior and must document the change.
 Security maintenance targets the latest release (`main` before the first
 release); older versions have no guaranteed backports.
 
+## ML-DSA passkey preset migration
+
+The passkey preset appends ML-DSA-44, ML-DSA-65 and ML-DSA-87 after EdDSA,
+ES256 and RS256. Existing credential records keep the same storage format.
+During a rolling upgrade, finish pending registrations with the configuration
+that started them or restart registration. The RP checks the saved algorithm
+list against its current configuration. To retain the former policy, explicitly
+select `protocol.RecommendedLevel3CredentialParameters()` and configure the
+corresponding three-algorithm verifier. Custom codecs and signature adapters
+that enable ML-DSA must handle `codec.CredentialPublicKeyMaterial.AKP`.
+
 ## Level 3 validation corrections
 
 The Recommendation conformance fixes preserve public API and dependency

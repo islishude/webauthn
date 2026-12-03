@@ -81,19 +81,19 @@ The root package supports the relying-party ceremony flow:
 
 Implemented areas:
 
-| Area                | Status                                                                                                                                              |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Registration        | Transport-neutral start and finish APIs, including conditional-mediation state binding.                                                             |
-| Authentication      | Username-first and discoverable credential/passkey flows.                                                                                           |
-| Attestation formats | Optional `none`, `packed`, `fido-u2f`, `tpm`, `android-key`, legacy policy-bound `android-safetynet`, `apple`, and `compound` packages.             |
-| Attestation trust   | Explicit caller-selected trust policies, trust-root hooks, metadata hooks, certificate status hooks, and AAGUID rules.                              |
-| Extensions          | Recommendation `appid`, `appidExclude`, `credProps`, `largeBlob`, and `prf`; deprecated `uvm` and non-default `remoteClientDataJSON` remain opt-in. |
-| Browser transport   | Optional JSON DTO conversion helpers in `browser` using unpadded base64url for WebAuthn binary fields and Level 3 DTOs.                             |
-| HTTP transport      | Optional bounded JSON read/write helpers in `transport/http`.                                                                                       |
-| Signature verifier  | Optional standard-library verifier for common EC, RFC 8230-bounded RSA PKCS#1/PSS, and Ed25519 algorithms; Ed448 routes through caller adapters.    |
-| Server storage JSON | Optional v1-only bounded encoding with extension-handler bindings and strict credential type validation.                                            |
-| Examples            | Compile-checked manual, HTTP, passkey, and attestation examples.                                                                                    |
-| Quality gates       | Formatting, TypeScript, linting, unit/race/fuzz tests, minimum Go, examples, import graph, and license checks.                                      |
+| Area                | Status                                                                                                                                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Registration        | Transport-neutral start and finish APIs, including conditional-mediation state binding.                                                                                                     |
+| Authentication      | Username-first and discoverable credential/passkey flows.                                                                                                                                   |
+| Attestation formats | Optional `none`, `packed`, `fido-u2f`, `tpm`, `android-key`, legacy policy-bound `android-safetynet`, `apple`, and `compound` packages.                                                     |
+| Attestation trust   | Explicit caller-selected trust policies, trust-root hooks, metadata hooks, certificate status hooks, and AAGUID rules.                                                                      |
+| Extensions          | Recommendation `appid`, `appidExclude`, `credProps`, `largeBlob`, and `prf`; deprecated `uvm` and non-default `remoteClientDataJSON` remain opt-in.                                         |
+| Browser transport   | Optional JSON DTO conversion helpers in `browser` using unpadded base64url for WebAuthn binary fields and Level 3 DTOs.                                                                     |
+| HTTP transport      | Optional bounded JSON read/write helpers in `transport/http`.                                                                                                                               |
+| Signature verifier  | Optional standard-library verifier for common EC, RFC 8230-bounded RSA PKCS#1/PSS, Ed25519, and ML-DSA-44/65/87 for credential and packed signatures; Ed448 routes through caller adapters. |
+| Server storage JSON | Optional v1-only bounded encoding with extension-handler bindings and strict credential type validation.                                                                                    |
+| Examples            | Compile-checked manual, HTTP, passkey, and attestation examples.                                                                                                                            |
+| Quality gates       | Formatting, TypeScript, linting, unit/race/fuzz tests, minimum Go, examples, import graph, and license checks.                                                                              |
 
 ## Design Principles
 

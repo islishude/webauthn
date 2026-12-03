@@ -116,6 +116,7 @@ type CredentialPublicKeyMaterial struct {
 	EC2 *EC2PublicKeyMaterial
 	RSA *RSAPublicKeyMaterial
 	OKP *OKPPublicKeyMaterial
+	AKP *AKPPublicKeyMaterial
 }
 
 func (m CredentialPublicKeyMaterial) clone() CredentialPublicKeyMaterial {
@@ -140,7 +141,16 @@ func (m CredentialPublicKeyMaterial) clone() CredentialPublicKeyMaterial {
 		}
 	}
 
+	if m.AKP != nil {
+		out.AKP = &AKPPublicKeyMaterial{Algorithm: m.AKP.Algorithm, PublicKey: slices.Clone(m.AKP.PublicKey)}
+	}
 	return out
+}
+
+// AKPPublicKeyMaterial holds the algorithm-bound public key bytes of an RFC 9964 AKP.
+type AKPPublicKeyMaterial struct {
+	Algorithm protocol.COSEAlgorithmIdentifier
+	PublicKey []byte
 }
 
 // EC2PublicKeyMaterial contains public coordinates for a COSE EC2 key.

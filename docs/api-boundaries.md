@@ -210,7 +210,7 @@ primitives.
 require the exact decoding surface they use. `codec/cbor` is optional and
 replaceable.
 `codec.CredentialPublicKey` carries defensive raw COSE bytes plus typed EC2, RSA,
-or OKP material. It never exposes a dependency-owned key handle. The concrete
+OKP, or AKP material. It never exposes a dependency-owned key handle. The concrete
 codec rejects non-canonical CTAP2 encoding, duplicate or extra attestation-object
 members, invalid identifier syntax, and optional/private COSE key parameters.
 Known algorithm, key type, curve, and coordinate combinations are validated.

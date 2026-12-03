@@ -7,15 +7,17 @@ import (
 	"fmt"
 
 	"github.com/islishude/webauthn/codec"
+	"github.com/islishude/webauthn/internal/mldsaalg"
 	"github.com/islishude/webauthn/protocol"
 )
 
 // These COSE_Key types are used only for WebAuthn credential public keys
-// (RFC 9053 section 7 and RFC 8230 section 4).
+// (RFC 9053 section 7 RFC 8230 section 4, and RFC 9964 section 3).
 const (
 	credentialKeyOKP = 1
 	credentialKeyEC2 = 2
 	credentialKeyRSA = 3
+	credentialKeyAKP = 7
 )
 
 // DecodeCredentialPublicKey decodes the first CBOR item as a COSE_Key and
@@ -63,7 +65,10 @@ func (d *Decoder) DecodeCredentialPublicKey(raw []byte) (codec.CredentialPublicK
 	if err := algorithm.Validate(); err != nil {
 		return codec.CredentialPublicKey{}, ErrMalformedCBOR
 	}
-	material := publicKeyMaterial(key, keyType)
+	material := publicKeyMaterial(key, keyType, algorithm)
+	if keyType == credentialKeyAKP && material.AKP == nil {
+		return codec.CredentialPublicKey{}, ErrMalformedCBOR
+	}
 	if err := validateCredentialPublicKey(algorithm, material); err != nil {
 		return codec.CredentialPublicKey{}, err
 	}
@@ -83,6 +88,8 @@ func validateCredentialPublicKeyParameters(parameters map[int64]any, keyType int
 	switch keyType {
 	case credentialKeyEC2:
 		allowed = keySet(1, 3, -1, -2, -3)
+	case credentialKeyAKP:
+		allowed = keySet(1, 3, -1)
 	case credentialKeyRSA, credentialKeyOKP:
 		allowed = keySet(1, 3, -1, -2)
 	default:
@@ -104,7 +111,7 @@ func validateCredentialPublicKeyParameters(parameters map[int64]any, keyType int
 	return nil
 }
 
-func publicKeyMaterial(key map[int64]any, keyType int64) codec.CredentialPublicKeyMaterial {
+func publicKeyMaterial(key map[int64]any, keyType int64, algorithm protocol.COSEAlgorithmIdentifier) codec.CredentialPublicKeyMaterial {
 	switch keyType {
 	case credentialKeyEC2:
 		return ec2PublicKeyMaterial(key)
@@ -112,12 +119,24 @@ func publicKeyMaterial(key map[int64]any, keyType int64) codec.CredentialPublicK
 		return rsaPublicKeyMaterial(key)
 	case credentialKeyOKP:
 		return okpPublicKeyMaterial(key)
+	case credentialKeyAKP:
+		pub, err := credentialKeyBytes(key, -1)
+		if err != nil || len(pub) == 0 {
+			return codec.CredentialPublicKeyMaterial{}
+		}
+		return codec.CredentialPublicKeyMaterial{AKP: &codec.AKPPublicKeyMaterial{Algorithm: algorithm, PublicKey: pub}}
 	default:
 		return codec.CredentialPublicKeyMaterial{}
 	}
 }
 
 func validateCredentialPublicKey(algorithm protocol.COSEAlgorithmIdentifier, material codec.CredentialPublicKeyMaterial) error {
+	if params, ok := mldsaalg.Parameters(algorithm); ok {
+		if material.AKP == nil || len(material.AKP.PublicKey) != params.PublicKeySize() {
+			return ErrMalformedCBOR
+		}
+		return nil
+	}
 	switch algorithm {
 	case protocol.AlgorithmES256, protocol.AlgorithmESP256:
 		return validateEC2Material(material, codec.EC2CurveP256, ecdh.P256())
