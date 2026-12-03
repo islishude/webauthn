@@ -706,5 +706,7 @@ passkey registration, browser JSON conversion, storage envelope decoding, and
 signed login. Packed tests generate self proofs and ML-DSA leaf certificates
 under an ECDSA issuer, then check accepted and unknown trust roots. Rejection
 tests cover parameter binding, key encoding, signature tampering and nonempty
-signing contexts. These are software fixtures. Real browser and hardware
+signing contexts. Run `GOFIPS140=v1.0.0 go test . -run TestPasskeyMLDSALifecycle`
+to verify that a build with the older Go module advertises the classical preset
+and rejects explicit ML-DSA verifier configuration. These are software fixtures. Real browser and hardware
 interoperability for ML-DSA remains unverified.

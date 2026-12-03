@@ -2,12 +2,15 @@ package webauthn_test
 
 import (
 	"bytes"
+	"crypto/fips140"
 	"crypto/mldsa"
+	"errors"
 	"slices"
 	"testing"
 
 	"github.com/islishude/webauthn"
 	"github.com/islishude/webauthn/browser"
+	"github.com/islishude/webauthn/crypto/standard"
 	"github.com/islishude/webauthn/internal/testceremony"
 	"github.com/islishude/webauthn/protocol"
 	storagejson "github.com/islishude/webauthn/storage/json"
@@ -22,6 +25,20 @@ func TestPasskeyMLDSALifecycle(t *testing.T) {
 	user, err := protocol.NewUserHandle([]byte("account"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if fips140.Version() == "v1.0.0" {
+		if !slices.Equal(c.PubKeyCredParams, protocol.RecommendedLevel3CredentialParameters()) {
+			t.Fatal(c.PubKeyCredParams)
+		}
+		for _, algorithm := range []protocol.COSEAlgorithmIdentifier{-48, -49, -50} {
+			if c.AlgorithmPolicy.AcceptsAlgorithm(algorithm) {
+				t.Fatalf("preset enabled unavailable algorithm %d", algorithm)
+			}
+			if _, err := standard.NewVerifier(algorithm); !errors.Is(err, standard.ErrUnsupportedAlgorithm) {
+				t.Fatalf("algorithm %d: %v", algorithm, err)
+			}
+		}
+		return
 	}
 	for _, tc := range []struct {
 		params mldsa.Parameters

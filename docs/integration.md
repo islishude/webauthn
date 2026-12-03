@@ -39,7 +39,8 @@ accepts only none attestation, and imposes no attachment restriction. It uses
 EdDSA, ES256, RS256, ML-DSA-44, ML-DSA-65 and ML-DSA-87, in that order,
 in both advertisement and verification. This is an explicit
 preference list: leaving low-level credential parameters empty still selects
-ES256/RS256. Neither the preset nor registration success proves hardware binding.
+ES256/RS256. When built with the frozen Go cryptographic module v1.0.0,
+the preset offers only the three classical algorithms because that module lacks ML-DSA. Neither the preset nor registration success proves hardware binding.
 
 To require a particular parameter set, set `config.PubKeyCredParams` to
 the desired ordered list and construct `standard.NewVerifier` with the same

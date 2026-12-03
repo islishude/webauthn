@@ -187,7 +187,7 @@ func digest(hash stdcrypto.Hash, signed []byte) []byte {
 
 func supported(algorithm protocol.COSEAlgorithmIdentifier) bool {
 	if _, ok := mldsaalg.Parameters(algorithm); ok {
-		return true
+		return mldsaalg.Available()
 	}
 	switch algorithm {
 	case protocol.AlgorithmEdDSA,

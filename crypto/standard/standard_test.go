@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/fips140"
 	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
@@ -189,6 +190,11 @@ func verifyAndRejectTampering(t *testing.T, algorithm protocol.COSEAlgorithmIden
 	if err := verifier.VerifySignature(context.Background(), input); err != nil {
 		t.Fatalf("VerifySignature() error = %v", err)
 	}
+	mixed := input
+	mixed.PublicKey.AKP = &codec.AKPPublicKeyMaterial{Algorithm: protocol.AlgorithmMLDSA44, PublicKey: make([]byte, mldsa.MLDSA44PublicKeySize)}
+	if err := verifier.VerifySignature(t.Context(), mixed); !errors.Is(err, standard.ErrInvalidPublicKey) {
+		t.Fatalf("ambiguous key: %v", err)
+	}
 	tampered := append([]byte{}, signed...)
 	tampered[0] ^= 0xff
 	input.Signed = tampered
@@ -241,6 +247,9 @@ func TestVerifierRejectsMalformedEC2Coordinates(t *testing.T) {
 }
 
 func TestMLDSAVerifierRejections(t *testing.T) {
+	if fips140.Version() == "v1.0.0" {
+		t.Skip("frozen Go cryptographic module v1.0.0 lacks ML-DSA")
+	}
 	key, err := mldsa.GenerateKey(mldsa.MLDSA44())
 	if err != nil {
 		t.Fatal(err)

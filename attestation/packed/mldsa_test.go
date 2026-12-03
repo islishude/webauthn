@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/fips140"
 	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/x509"
@@ -45,6 +46,9 @@ func (p testRootPool) VerifyCertificateChain(_ context.Context, chain webcrypto.
 }
 
 func TestMLDSAPackedAttestation(t *testing.T) {
+	if fips140.Version() == "v1.0.0" {
+		t.Skip("frozen Go cryptographic module v1.0.0 lacks ML-DSA")
+	}
 	rootKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -148,6 +152,18 @@ func TestMLDSAPackedAttestation(t *testing.T) {
 					}
 					if _, err = v.VerifyAttestation(t.Context(), request); !errors.Is(err, packed.ErrAlgorithmMismatch) {
 						t.Fatalf("mismatched parameters: %v", err)
+					}
+					if kind == "x5c" {
+						stmt["alg"] = int64(protocol.AlgorithmES256)
+						if _, err := v.VerifyAttestation(t.Context(), request); !errors.Is(err, packed.ErrAlgorithmMismatch) {
+							t.Fatalf("ML-DSA leaf with classical statement: %v", err)
+						}
+						classical := newAttestationCertificate(t, certificateOptions{aaguid: fixture.aaguid})
+						stmt["alg"] = int64(tc.alg)
+						stmt["x5c"] = [][]byte{classical.raw}
+						if _, err := v.VerifyAttestation(t.Context(), request); !errors.Is(err, packed.ErrAlgorithmMismatch) {
+							t.Fatalf("classical leaf with ML-DSA statement: %v", err)
+						}
 					}
 				})
 			}
