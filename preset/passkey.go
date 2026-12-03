@@ -8,6 +8,7 @@ import (
 	codeccbor "github.com/islishude/webauthn/codec/cbor"
 	"github.com/islishude/webauthn/crypto/standard"
 	"github.com/islishude/webauthn/extension"
+	"github.com/islishude/webauthn/internal/mldsaalg"
 	"github.com/islishude/webauthn/protocol"
 )
 
@@ -20,6 +21,11 @@ func PasskeyConfig(rp protocol.RPEntity, origins webauthn.OriginPolicy) (webauth
 		return webauthn.Config{}, err
 	}
 	parameters := protocol.RecommendedLevel3CredentialParameters()
+	if mldsaalg.Available() {
+		for _, alg := range []protocol.COSEAlgorithmIdentifier{protocol.AlgorithmMLDSA44, protocol.AlgorithmMLDSA65, protocol.AlgorithmMLDSA87} {
+			parameters = append(parameters, protocol.CredentialParameter{Type: protocol.CredentialTypePublicKey, Algorithm: alg})
+		}
+	}
 	algorithms := make([]protocol.COSEAlgorithmIdentifier, len(parameters))
 	for i, p := range parameters {
 		algorithms[i] = p.Algorithm

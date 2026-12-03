@@ -698,3 +698,15 @@ curve inference, unknown identifier policy boundaries, all supported EC curves,
 OKP/RSA material, canonicality, duplicate labels, and trailing extension bytes.
 The existing unit, race and credential-key fuzz gates exercise the local parser;
 Chromium E2E exercises registration and authentication through the same adapter.
+
+## ML-DSA evidence
+
+Project-generated FIPS 204 keys exercise all three RFC 9964 algorithms through
+passkey registration, browser JSON conversion, storage envelope decoding, and
+signed login. Packed tests generate self proofs and ML-DSA leaf certificates
+under an ECDSA issuer, then check accepted and unknown trust roots. Rejection
+tests cover parameter binding, key encoding, signature tampering and nonempty
+signing contexts. Run `GOFIPS140=v1.0.0 go test . -run TestPasskeyMLDSALifecycle`
+to verify that a build with the older Go module advertises the classical preset
+and rejects explicit ML-DSA verifier configuration. These are software fixtures. Real browser and hardware
+interoperability for ML-DSA remains unverified.

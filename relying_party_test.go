@@ -235,7 +235,10 @@ func TestPasskeyPresetPolicies(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := newRegistrationFixture(t)
-	f.start.State.AllowedAlgorithms = []protocol.COSEAlgorithmIdentifier{protocol.AlgorithmEdDSA, protocol.AlgorithmES256, protocol.AlgorithmRS256}
+	f.start.State.AllowedAlgorithms = nil
+	for _, parameter := range c.PubKeyCredParams {
+		f.start.State.AllowedAlgorithms = append(f.start.State.AllowedAlgorithms, parameter.Algorithm)
+	}
 	f.start.State.RequestedUserVerification = protocol.UserVerificationRequired
 	input := webauthn.RegistrationVerification{State: f.start.State, Response: f.response}
 	if _, err := rp.FinishRegistration(context.Background(), input); !errors.Is(err, webauthn.ErrUserVerificationRequired) {

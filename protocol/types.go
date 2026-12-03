@@ -170,13 +170,19 @@ func (r ResidentKeyRequirement) Known() bool {
 type COSEAlgorithmIdentifier int64
 
 const (
-	AlgorithmEdDSA   COSEAlgorithmIdentifier = -8
-	AlgorithmES256   COSEAlgorithmIdentifier = -7
-	AlgorithmESP256  COSEAlgorithmIdentifier = -9
-	AlgorithmES384   COSEAlgorithmIdentifier = -35
-	AlgorithmESP384  COSEAlgorithmIdentifier = -51
-	AlgorithmES512   COSEAlgorithmIdentifier = -36
-	AlgorithmESP512  COSEAlgorithmIdentifier = -52
+	AlgorithmEdDSA  COSEAlgorithmIdentifier = -8
+	AlgorithmES256  COSEAlgorithmIdentifier = -7
+	AlgorithmESP256 COSEAlgorithmIdentifier = -9
+	AlgorithmES384  COSEAlgorithmIdentifier = -35
+	AlgorithmESP384 COSEAlgorithmIdentifier = -51
+	AlgorithmES512  COSEAlgorithmIdentifier = -36
+	AlgorithmESP512 COSEAlgorithmIdentifier = -52
+	// AlgorithmMLDSA44 identifies the RFC 9964 ML-DSA-44 signature algorithm.
+	AlgorithmMLDSA44 COSEAlgorithmIdentifier = -48
+	// AlgorithmMLDSA65 identifies the RFC 9964 ML-DSA-65 signature algorithm.
+	AlgorithmMLDSA65 COSEAlgorithmIdentifier = -49
+	// AlgorithmMLDSA87 identifies the RFC 9964 ML-DSA-87 signature algorithm.
+	AlgorithmMLDSA87 COSEAlgorithmIdentifier = -50
 	AlgorithmEd448   COSEAlgorithmIdentifier = -53
 	AlgorithmRS256   COSEAlgorithmIdentifier = -257
 	AlgorithmRS384   COSEAlgorithmIdentifier = -258

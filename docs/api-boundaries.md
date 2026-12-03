@@ -36,7 +36,7 @@ The root package must not import optional attestation format packages, `browser`
 - `crypto`: algorithm policy, signature, certificate, and JWS/JWT
   verifier contracts;
 - `crypto/standard`: optional explicit-policy verifier using Go standard-library
-  ECDSA, RSA PKCS#1/PSS, and Ed25519 operations;
+  ECDSA, RSA PKCS#1/PSS, Ed25519, and ML-DSA operations;
 - `attestation`: format verifier contract, duplicate-rejecting registry, result
   types, and trust policy contracts;
 - `attestation/*`: optional selected format verifiers, including
@@ -210,7 +210,7 @@ primitives.
 require the exact decoding surface they use. `codec/cbor` is optional and
 replaceable.
 `codec.CredentialPublicKey` carries defensive raw COSE bytes plus typed EC2, RSA,
-or OKP material. It never exposes a dependency-owned key handle. The concrete
+OKP, or AKP material. It never exposes a dependency-owned key handle. The concrete
 codec rejects non-canonical CTAP2 encoding, duplicate or extra attestation-object
 members, invalid identifier syntax, and optional/private COSE key parameters.
 Known algorithm, key type, curve, and coordinate combinations are validated.

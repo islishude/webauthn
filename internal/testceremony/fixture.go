@@ -4,7 +4,9 @@
 package testceremony
 
 import (
+	"crypto"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -23,7 +25,7 @@ import (
 
 // Fixture owns an ephemeral test key, never persisted or logged.
 type Fixture struct {
-	private ed25519.PrivateKey
+	private crypto.Signer
 	Record  webauthn.CredentialRecord
 }
 
@@ -34,11 +36,28 @@ func New(t *testing.T, rp string, user protocol.UserHandle) Fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := protocol.NewCredentialID(pub)
+	return newFixture(t, rp, user, private, pub, map[int]any{1: 1, 3: -8, -1: 6, -2: []byte(pub)})
+}
+
+// NewMLDSA generates a test credential using RFC 9964 public-key encoding.
+func NewMLDSA(t *testing.T, rp string, user protocol.UserHandle, params mldsa.Parameters, alg protocol.COSEAlgorithmIdentifier) Fixture {
+	t.Helper()
+	private, err := mldsa.GenerateKey(params)
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw := encodeCBOR(t, map[int]any{1: 1, 3: -8, -1: 6, -2: []byte(pub)})
+	pub := private.PublicKey().Bytes()
+	id := sha256.Sum256(pub)
+	return newFixture(t, rp, user, private, id[:], map[int]any{1: 7, 3: alg, -1: pub})
+}
+
+func newFixture(t *testing.T, rp string, user protocol.UserHandle, private crypto.Signer, rawID []byte, fields map[int]any) Fixture {
+	t.Helper()
+	id, err := protocol.NewCredentialID(rawID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := encodeCBOR(t, fields)
 	key, err := codeccbor.MustNewDecoder().DecodeCredentialPublicKey(raw)
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +109,7 @@ func (f Fixture) RegistrationJSON(t *testing.T, state webauthn.RegistrationState
 	auth = f.Record.ID.AppendTo(auth)
 	auth = append(auth, f.Record.PublicKey.Raw()...)
 	object := encodeCBOR(t, map[string]any{"fmt": "none", "authData": auth, "attStmt": map[string]any{}})
-	return encodeJSON(t, browser.RegistrationCredentialJSON{ID: b64(f.Record.ID.Bytes()), RawID: b64(f.Record.ID.Bytes()), Type: protocol.CredentialTypePublicKey, ClientExtensionResults: browser.ExtensionJSON{}, Response: browser.AttestationResponseJSON{ClientDataJSON: b64(clientData(t, "webauthn.create", state.Challenge, state.OriginPolicy.AllowedOrigins[0])), AuthenticatorData: b64(auth), Transports: []protocol.AuthenticatorTransport{}, PublicKeyAlgorithm: protocol.AlgorithmEdDSA, AttestationObject: b64(object)}})
+	return encodeJSON(t, browser.RegistrationCredentialJSON{ID: b64(f.Record.ID.Bytes()), RawID: b64(f.Record.ID.Bytes()), Type: protocol.CredentialTypePublicKey, ClientExtensionResults: browser.ExtensionJSON{}, Response: browser.AttestationResponseJSON{ClientDataJSON: b64(clientData(t, "webauthn.create", state.Challenge, state.OriginPolicy.AllowedOrigins[0])), AuthenticatorData: b64(auth), Transports: []protocol.AuthenticatorTransport{}, PublicKeyAlgorithm: f.Record.PublicKey.Algorithm, AttestationObject: b64(object)}})
 }
 
 // AuthenticationJSON includes an unknown signed authenticator extension. The
@@ -101,6 +120,10 @@ func (f Fixture) AuthenticationJSON(t *testing.T, state webauthn.AuthenticationS
 	client := clientData(t, "webauthn.get", state.Challenge, state.OriginPolicy.AllowedOrigins[0])
 	hash := sha256.Sum256(client)
 	signed := append(append([]byte{}, auth...), hash[:]...)
+	sig, err := f.private.Sign(rand.Reader, signed, crypto.Hash(0))
+	if err != nil {
+		t.Fatal(err)
+	}
 	user := b64(f.Record.UserHandle.Bytes())
-	return encodeJSON(t, browser.AuthenticationCredentialJSON{ID: b64(f.Record.ID.Bytes()), RawID: b64(f.Record.ID.Bytes()), Type: protocol.CredentialTypePublicKey, ClientExtensionResults: browser.ExtensionJSON{}, Response: browser.AssertionResponseJSON{ClientDataJSON: b64(client), AuthenticatorData: b64(auth), Signature: b64(ed25519.Sign(f.private, signed)), UserHandle: &user}})
+	return encodeJSON(t, browser.AuthenticationCredentialJSON{ID: b64(f.Record.ID.Bytes()), RawID: b64(f.Record.ID.Bytes()), Type: protocol.CredentialTypePublicKey, ClientExtensionResults: browser.ExtensionJSON{}, Response: browser.AssertionResponseJSON{ClientDataJSON: b64(client), AuthenticatorData: b64(auth), Signature: b64(sig), UserHandle: &user}})
 }

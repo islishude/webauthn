@@ -11,7 +11,7 @@ components. It is a completeness checklist, not implementation code.
 The reusable `RelyingParty` methods delegate to the same protocol implementation.
 `preset.PasskeyConfig` is application policy: required UV, discoverable
 credentials and explicitly accepted none attestation. Its algorithm preferences
-do not replace the specification's empty-parameter defaults.
+append ML-DSA-44/65/87 to the Level 3 recommendations. The low-level empty-parameter default is ES256/RS256.
 
 Stable normative source: [W3C Web Authentication Level 3 Recommendation](https://www.w3.org/TR/2026/REC-webauthn-3-20260825/),
 25 August 2026. W3C records no substantive change from the 26 May 2026
@@ -53,17 +53,17 @@ behavior.
 
 ## Authenticator data
 
-| Field                    | Component                                  | Required behavior                                                                                                                             |
-| ------------------------ | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rpIdHash`               | Authenticator data parser and verifier     | Must equal SHA-256 of expected RP ID, or AppID hash when AppID request, policy, and output agree.                                             |
-| Flags                    | Authenticator data parser                  | Expose UP/UV/AT/ED, reject RFU bits and BS without BE, and keep backup eligibility immutable.                                                 |
-| `signCount`              | Counter policy                             | Return comparison and clone risk; preserve stored value unless explicit policy updates it.                                                    |
-| Attested credential data | Registration parser                        | Required when AT flag is set in registration attestation data.                                                                                |
-| AAGUID                   | Registration result and attestation policy | Needed for trust policy and metadata lookup.                                                                                                  |
-| Credential type          | Registration result and stored record      | Persist `public-key` explicitly for the Level 3 record shape and future type separation.                                                      |
-| Credential ID            | Registration result                        | Must be inserted under an application-owned atomic uniqueness constraint.                                                                     |
-| Credential public key    | Codec and crypto adapter input             | Require CTAP2 canonical COSE with only required parameters; RSA is minimally encoded and 2048–16384 bits; persist typed EC2/RSA/OKP material. |
-| Extensions               | Extension framework                        | Decode through CBOR adapter and route by extension identifier.                                                                                |
+| Field                    | Component                                  | Required behavior                                                                                                                                 |
+| ------------------------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rpIdHash`               | Authenticator data parser and verifier     | Must equal SHA-256 of expected RP ID, or AppID hash when AppID request, policy, and output agree.                                                 |
+| Flags                    | Authenticator data parser                  | Expose UP/UV/AT/ED, reject RFU bits and BS without BE, and keep backup eligibility immutable.                                                     |
+| `signCount`              | Counter policy                             | Return comparison and clone risk; preserve stored value unless explicit policy updates it.                                                        |
+| Attested credential data | Registration parser                        | Required when AT flag is set in registration attestation data.                                                                                    |
+| AAGUID                   | Registration result and attestation policy | Needed for trust policy and metadata lookup.                                                                                                      |
+| Credential type          | Registration result and stored record      | Persist `public-key` explicitly for the Level 3 record shape and future type separation.                                                          |
+| Credential ID            | Registration result                        | Must be inserted under an application-owned atomic uniqueness constraint.                                                                         |
+| Credential public key    | Codec and crypto adapter input             | Require CTAP2 canonical COSE with only required parameters; RSA is minimally encoded and 2048–16384 bits; persist typed EC2/RSA/OKP/AKP material. |
+| Extensions               | Extension framework                        | Decode through CBOR adapter and route by extension identifier.                                                                                    |
 
 ## Registration relying-party operation
 

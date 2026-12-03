@@ -6,6 +6,8 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/fips140"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -188,6 +190,11 @@ func verifyAndRejectTampering(t *testing.T, algorithm protocol.COSEAlgorithmIden
 	if err := verifier.VerifySignature(context.Background(), input); err != nil {
 		t.Fatalf("VerifySignature() error = %v", err)
 	}
+	mixed := input
+	mixed.PublicKey.AKP = &codec.AKPPublicKeyMaterial{Algorithm: protocol.AlgorithmMLDSA44, PublicKey: make([]byte, mldsa.MLDSA44PublicKeySize)}
+	if err := verifier.VerifySignature(t.Context(), mixed); !errors.Is(err, standard.ErrInvalidPublicKey) {
+		t.Fatalf("ambiguous key: %v", err)
+	}
 	tampered := append([]byte{}, signed...)
 	tampered[0] ^= 0xff
 	input.Signed = tampered
@@ -236,5 +243,55 @@ func TestVerifierRejectsMalformedEC2Coordinates(t *testing.T) {
 		if !errors.Is(err, standard.ErrInvalidPublicKey) {
 			t.Fatalf("sizes %v: %v", sizes, err)
 		}
+	}
+}
+
+func TestMLDSAVerifierRejections(t *testing.T) {
+	if fips140.Version() == "v1.0.0" {
+		t.Skip("frozen Go cryptographic module v1.0.0 lacks ML-DSA")
+	}
+	key, err := mldsa.GenerateKey(mldsa.MLDSA44())
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := []byte("assertion")
+	sig, err := key.Sign(rand.Reader, msg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contextSig, err := key.Sign(rand.Reader, msg, &mldsa.Options{Context: "another protocol"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	verifier, err := standard.NewVerifier(-48, -49, -7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		mutate func(*webcrypto.SignatureInput)
+		want   error
+	}{
+		{"disabled", func(i *webcrypto.SignatureInput) { i.Algorithm = -50 }, standard.ErrUnsupportedAlgorithm},
+		{"wrong parameters", func(i *webcrypto.SignatureInput) { i.Algorithm = -49 }, standard.ErrInvalidPublicKey},
+		{"short key", func(i *webcrypto.SignatureInput) { i.PublicKey.AKP.PublicKey = i.PublicKey.AKP.PublicKey[1:] }, standard.ErrInvalidPublicKey},
+		{"mixed ML-DSA key", func(i *webcrypto.SignatureInput) { i.PublicKey.OKP = &codec.OKPPublicKeyMaterial{} }, standard.ErrInvalidPublicKey},
+		{"classical algorithm", func(i *webcrypto.SignatureInput) { i.Algorithm = -7 }, standard.ErrInvalidPublicKey},
+		{"wrong message", func(i *webcrypto.SignatureInput) { i.Signed = []byte("other") }, standard.ErrInvalidSignature},
+		{"short signature", func(i *webcrypto.SignatureInput) { i.Signature = mustSignature(t, sig[1:]) }, standard.ErrInvalidSignature},
+		{"tampered signature", func(i *webcrypto.SignatureInput) {
+			raw := i.Signature.Bytes()
+			raw[0] ^= 1
+			i.Signature = mustSignature(t, raw)
+		}, standard.ErrInvalidSignature},
+		{"nonempty context", func(i *webcrypto.SignatureInput) { i.Signature = mustSignature(t, contextSig) }, standard.ErrInvalidSignature},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			i := webcrypto.SignatureInput{Algorithm: -48, Signed: msg, Signature: mustSignature(t, sig), PublicKey: codec.CredentialPublicKeyMaterial{AKP: &codec.AKPPublicKeyMaterial{Algorithm: -48, PublicKey: key.PublicKey().Bytes()}}}
+			tc.mutate(&i)
+			if err := verifier.VerifySignature(t.Context(), i); !errors.Is(err, tc.want) {
+				t.Fatalf("got %v, want %v", err, tc.want)
+			}
+		})
 	}
 }

@@ -3,6 +3,7 @@ package packed
 
 import (
 	"context"
+	"crypto/mldsa"
 	"errors"
 	"fmt"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/islishude/webauthn/codec"
 	webcrypto "github.com/islishude/webauthn/crypto"
 	"github.com/islishude/webauthn/internal/interfaceutil"
+	"github.com/islishude/webauthn/internal/mldsaalg"
 	"github.com/islishude/webauthn/protocol"
 )
 
@@ -20,7 +22,7 @@ const format = "packed"
 var (
 	// ErrInvalidStatement reports a malformed packed attestation statement.
 	ErrInvalidStatement = errors.New("invalid packed attestation statement")
-	// ErrAlgorithmMismatch reports a self-attestation algorithm mismatch.
+	// ErrAlgorithmMismatch reports a statement algorithm incompatible with its signing key.
 	ErrAlgorithmMismatch = errors.New("packed attestation algorithm mismatch")
 	// ErrInvalidSignature reports a packed attestation signature failure.
 	ErrInvalidSignature = errors.New("invalid packed attestation signature")
@@ -103,9 +105,9 @@ func (v Verifier) verifyX5C(ctx context.Context, request attestation.Verificatio
 	if err := validatePackedCertificate(leaf, parsedAuthData.AttestedCredentialData.AAGUID, request.ConveyancePreference); err != nil {
 		return attestation.VerificationResult{}, err
 	}
-	leafMaterial, ok := x509util.PublicKeyMaterial(leaf.PublicKey)
-	if !ok {
-		return attestation.VerificationResult{}, ErrCertificateRequirements
+	leafMaterial, err := packedPublicKey(leaf.PublicKey, statement.algorithm)
+	if err != nil {
+		return attestation.VerificationResult{}, err
 	}
 	if err := v.verifySignature(ctx, statement.algorithm, leafMaterial, nil, signed, statement.signature); err != nil {
 		return attestation.VerificationResult{}, err
@@ -116,6 +118,22 @@ func (v Verifier) verifyX5C(ctx context.Context, request attestation.Verificatio
 		TrustPath:              attestation.TrustPath{Kind: attestation.TrustPathX509, Certificates: chain},
 		CryptographicallyValid: true,
 	}, nil
+}
+
+func packedPublicKey(publicKey any, algorithm protocol.COSEAlgorithmIdentifier) (codec.CredentialPublicKeyMaterial, error) {
+	key, isMLDSAKey := publicKey.(*mldsa.PublicKey)
+	params, isMLDSAAlgorithm := mldsaalg.Parameters(algorithm)
+	if isMLDSAKey || isMLDSAAlgorithm {
+		if key == nil || !isMLDSAAlgorithm || key.Parameters() != params {
+			return codec.CredentialPublicKeyMaterial{}, ErrAlgorithmMismatch
+		}
+		return codec.CredentialPublicKeyMaterial{AKP: &codec.AKPPublicKeyMaterial{Algorithm: algorithm, PublicKey: key.Bytes()}}, nil
+	}
+	material, ok := x509util.PublicKeyMaterial(publicKey)
+	if !ok {
+		return codec.CredentialPublicKeyMaterial{}, ErrCertificateRequirements
+	}
+	return material, nil
 }
 
 func (v Verifier) verifySignature(ctx context.Context, algorithm protocol.COSEAlgorithmIdentifier, publicKey codec.CredentialPublicKeyMaterial, rawCredentialPublicKey []byte, signed []byte, signature []byte) error {

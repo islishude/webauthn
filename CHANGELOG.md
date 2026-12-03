@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add RFC 9964 ML-DSA-44/65/87 credential verification, packed self and x5c
+  attestation, and passkey preset negotiation. See the [preset migration notes](docs/release.md#ml-dsa-passkey-preset-migration).
+
 - Remove the general COSE dependency in favor of WebAuthn-specific public-key
   field extraction over the existing CBOR library. Preserve public interfaces
   and standard-library cryptography; reject zero or mistyped key/algorithm

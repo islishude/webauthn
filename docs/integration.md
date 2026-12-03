@@ -36,9 +36,24 @@ responsible for actually supporting those algorithms.
 
 The passkey preset requires discoverable credentials and UV for both ceremonies,
 accepts only none attestation, and imposes no attachment restriction. It uses
-EdDSA/ES256/RS256 in both advertisement and verification. This is an explicit
+EdDSA, ES256, RS256, ML-DSA-44, ML-DSA-65 and ML-DSA-87, in that order,
+in both advertisement and verification. This is an explicit
 preference list: leaving low-level credential parameters empty still selects
-ES256/RS256. Neither the preset nor registration success proves hardware binding.
+ES256/RS256. When built with the frozen Go cryptographic module v1.0.0,
+the preset offers only the three classical algorithms because that module lacks ML-DSA. Neither the preset nor registration success proves hardware binding.
+
+To require a particular parameter set, set `config.PubKeyCredParams` to
+the desired ordered list and construct `standard.NewVerifier` with the same
+algorithms, for example `protocol.AlgorithmMLDSA65`. Assign the verifier to
+both `config.AlgorithmPolicy` and `config.SignatureVerifier` before calling
+`webauthn.New`. Registration requires a client and authenticator that support
+at least one offered algorithm.
+
+For packed proofs, register `packed.New(attestationVerifier)` and configure
+the RP's attestation conveyance and trust policy. Enable the expected signing
+algorithms on that verifier. A packed x5c statement can use an ML-DSA leaf
+to attest a classical credential. Select trusted roots and a certificate-chain
+verifier through `attestation.RequireTrustedRoots` for path-based trust.
 
 Root defaults remain a five-minute browser hint and a ten-minute server state
 lifetime. Configure both when shortening the lifetime. The default counter
