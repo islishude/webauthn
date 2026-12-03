@@ -10,8 +10,7 @@ type AuthenticatorOptions = {
 };
 
 export type VirtualAuthenticator = {
-  getCredentials(): Promise<unknown[]>;
-  setUserVerified(value: boolean): Promise<void>;
+  credentialCount(): Promise<number>;
   setBadSignature(value: boolean): Promise<void>;
   [Symbol.asyncDispose](): Promise<void>;
 };
@@ -39,17 +38,11 @@ export async function addVirtualAuthenticator(
   );
 
   return {
-    async getCredentials() {
+    async credentialCount() {
       const result = await cdp.send("WebAuthn.getCredentials", {
         authenticatorId,
       });
-      return result.credentials ?? [];
-    },
-    async setUserVerified(value: boolean) {
-      await cdp.send("WebAuthn.setUserVerified", {
-        authenticatorId,
-        isUserVerified: value,
-      });
+      return result.credentials.length;
     },
     async setBadSignature(value: boolean) {
       await cdp.send("WebAuthn.setResponseOverrideBits", {

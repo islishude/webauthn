@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { expectSession, logout, registerPasskey } from "../support/account.js";
+import { finishWithDifferentEmail, replayFinish } from "../support/ceremony.js";
 import { uniqueEmail } from "../support/test-users.js";
 import { addVirtualAuthenticator } from "../support/webauthn.js";
 
@@ -9,11 +11,7 @@ test("unregistered user cannot login with a security key", async ({ page }) => {
   await page.getByRole("button", { name: "Sign in with security key" }).click();
   await expect(page.getByTestId("status")).toHaveText("failed");
 
-  const me = await page.evaluate(async () => {
-    const response = await fetch("/me");
-    return response.json();
-  });
-  expect(me).toMatchObject({ authenticated: false });
+  await expectSession(page);
 });
 
 test("UV-required passkey registration fails when user verification is false", async ({
@@ -32,12 +30,8 @@ test("UV-required passkey registration fails when user verification is false", a
   await page.getByRole("button", { name: "Register passkey" }).click();
   await expect(page.getByTestId("status")).toHaveText("failed");
 
-  const me = await page.evaluate(async () => {
-    const response = await fetch("/me");
-    return response.json();
-  });
-  expect(me).toMatchObject({ authenticated: false });
-  expect(await authenticator.getCredentials()).toHaveLength(0);
+  await expectSession(page);
+  expect(await authenticator.credentialCount()).toBe(0);
 });
 
 test("bogus assertion signature cannot create a session", async ({
@@ -46,136 +40,83 @@ test("bogus assertion signature cannot create a session", async ({
 }) => {
   await using authenticator = await addVirtualAuthenticator(context, {
     transport: "internal",
-    residentKey: true,
-    userVerification: true,
-    userVerified: true,
   });
 
   const email = uniqueEmail("bad-signature");
-  await page.goto("/");
-  await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Register passkey" }).click();
-  await expect(page.getByTestId("status")).toHaveText("registered");
-  await page.getByRole("button", { name: "Logout" }).click();
+  await registerPasskey(page, email);
 
   await authenticator.setBadSignature(true);
   await page.getByRole("button", { name: "Sign in with passkey" }).click();
   await expect(page.getByTestId("status")).toHaveText("failed");
 
-  const me = await page.evaluate(async () => {
-    const response = await fetch("/me");
-    return response.json();
+  await expectSession(page);
+});
+
+test("authentication state replay is rejected", async ({ page, context }) => {
+  await using _ = await addVirtualAuthenticator(context, {
+    transport: "internal",
   });
-  expect(me).toMatchObject({ authenticated: false });
+
+  const email = uniqueEmail("auth-replay");
+  await registerPasskey(page, email);
+  const finished = page.waitForResponse("**/login/finish");
+  await page.getByRole("button", { name: "Sign in with passkey" }).click();
+  const first = await finished;
+  expect(first.status()).toBe(200);
+  await expect(page.getByTestId("current-user")).toHaveText(email);
+  await logout(page);
+  await replayFinish(page, first);
+
+  await expectSession(page);
 });
 
 test("registration state replay is rejected", async ({ page, context }) => {
-  await using authenticator = await addVirtualAuthenticator(context, {
+  await using _ = await addVirtualAuthenticator(context, {
     transport: "internal",
-    residentKey: true,
-    userVerification: true,
-    userVerified: true,
   });
-  void authenticator;
 
   const email = uniqueEmail("registration-replay");
   await page.goto("/");
-  const first = await page.evaluate(async (emailAddress) => {
-    const helper = window.__webauthnE2E;
-    const options = await helper.postJSON("/register/options", {
-      email: emailAddress,
-      displayName: emailAddress,
-      mode: "platform",
-    });
-    const credential = await navigator.credentials.create({
-      publicKey: helper.decodeCreationOptions(options),
-    });
-    if (credential == null) {
-      throw new Error("null credential");
-    }
-    const body = {
-      email: emailAddress,
-      credential: helper.encodeRegistrationCredential(credential),
-    };
-    const ok = await helper.postJSON("/register/finish", body);
-    return { body, ok };
-  }, email);
-  expect(first.ok).toMatchObject({ ok: true });
-
-  const replay = await page.evaluate(async (body) => {
-    const response = await fetch("/register/finish", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    return { status: response.status, body: await response.json() };
-  }, first.body);
-  expect(replay.status).toBe(401);
+  await page.getByLabel("Email").fill(email);
+  const finished = page.waitForResponse("**/register/finish");
+  await page.getByRole("button", { name: "Register passkey" }).click();
+  const first = await finished;
+  expect(first.status()).toBe(201);
+  await replayFinish(page, first);
 });
 
 test("registration finish rejects mismatched ceremony email", async ({
   page,
   context,
 }) => {
-  await using authenticator = await addVirtualAuthenticator(context, {
+  await using _ = await addVirtualAuthenticator(context, {
     transport: "internal",
-    residentKey: true,
-    userVerification: true,
-    userVerified: true,
   });
-  void authenticator;
 
   const email = uniqueEmail("registration-state");
   const otherEmail = uniqueEmail("registration-state-other");
   await page.goto("/");
-  const result = await page.evaluate(
-    async ({ emailAddress, mismatchedEmail }) => {
-      const helper = window.__webauthnE2E;
-      const options = await helper.postJSON("/register/options", {
-        email: emailAddress,
-        displayName: emailAddress,
-        mode: "platform",
-      });
-      const credential = await navigator.credentials.create({
-        publicKey: helper.decodeCreationOptions(options),
-      });
-      if (credential == null) {
-        throw new Error("null credential");
-      }
-      const response = await fetch("/register/finish", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: mismatchedEmail,
-          credential: helper.encodeRegistrationCredential(credential),
-        }),
-      });
-      return { status: response.status, body: await response.json() };
-    },
-    { emailAddress: email, mismatchedEmail: otherEmail },
+  await page.getByLabel("Email").fill(email);
+  await finishWithDifferentEmail(
+    page,
+    "**/register/finish",
+    "Register passkey",
+    otherEmail,
   );
 
-  expect(result.status).toBe(401);
-  expect(result.body).toEqual({ ok: false, error: "Unauthorized" });
-
-  const me = await page.evaluate(async () => {
-    const response = await fetch("/me");
-    return response.json();
-  });
-  expect(me).toMatchObject({ authenticated: false });
+  await expectSession(page);
 });
 
 test("authentication finish rejects mismatched username-first email", async ({
   page,
   context,
 }) => {
-  await using authenticator = await addVirtualAuthenticator(context, {
+  await using _ = await addVirtualAuthenticator(context, {
     transport: "usb",
     residentKey: false,
     userVerification: true,
     userVerified: true,
   });
-  void authenticator;
 
   const email = uniqueEmail("authentication-state");
   const otherEmail = uniqueEmail("authentication-state-other");
@@ -183,68 +124,15 @@ test("authentication finish rejects mismatched username-first email", async ({
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Register security key" }).click();
   await expect(page.getByTestId("status")).toHaveText("registered");
-  await page.getByRole("button", { name: "Logout" }).click();
 
-  const result = await page.evaluate(
-    async ({ emailAddress, mismatchedEmail }) => {
-      const helper = window.__webauthnE2E;
-      const options = await helper.postJSON("/login/options", {
-        email: emailAddress,
-        mode: "roaming",
-      });
-      const credential = await navigator.credentials.get({
-        publicKey: helper.decodeRequestOptions(options),
-      });
-      if (credential == null) {
-        throw new Error("null credential");
-      }
-      const response = await fetch("/login/finish", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: mismatchedEmail,
-          credential: helper.encodeAuthenticationCredential(credential),
-        }),
-      });
-      return { status: response.status, body: await response.json() };
-    },
-    { emailAddress: email, mismatchedEmail: otherEmail },
+  await finishWithDifferentEmail(
+    page,
+    "**/login/finish",
+    "Sign in with security key",
+    otherEmail,
   );
 
-  expect(result.status).toBe(401);
-  expect(result.body).toEqual({ ok: false, error: "Unauthorized" });
-
-  const me = await page.evaluate(async () => {
-    const response = await fetch("/me");
-    return response.json();
-  });
-  expect(me).toMatchObject({ authenticated: false });
-});
-
-test("logout clears an authenticated session", async ({ page, context }) => {
-  await using authenticator = await addVirtualAuthenticator(context, {
-    transport: "internal",
-    residentKey: true,
-    userVerification: true,
-    userVerified: true,
-  });
-  void authenticator;
-
-  const email = uniqueEmail("logout-session");
-  await page.goto("/");
-  await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Register passkey" }).click();
-  await expect(page.getByTestId("current-user")).toHaveText(email);
-
-  await page.getByRole("button", { name: "Logout" }).click();
-  await expect(page.getByTestId("status")).toHaveText("logged out");
-  await expect(page.getByTestId("current-user")).toHaveText("unauthenticated");
-
-  const me = await page.evaluate(async () => {
-    const response = await fetch("/me");
-    return response.json();
-  });
-  expect(me).toMatchObject({ authenticated: false });
+  await expectSession(page);
 });
 
 test("finish handlers return generic errors for malformed JSON", async ({
@@ -263,7 +151,7 @@ test("finish handlers return generic errors for malformed JSON", async ({
     }, path);
 
     expect(result.status).toBe(400);
-    expect(result.body).toEqual({ ok: false, error: "Bad Request" });
+    expect(result.body).toEqual({ error: "Bad Request" });
     expect(JSON.stringify(result.body)).not.toContain("raw-sensitive-material");
   }
 });

@@ -53,9 +53,9 @@ make e2e
 ```
 
 This target is separate from `make ci`. It runs Playwright Chromium tests
-against a test-only HTTPS relying-party app in `internal/e2eapp`. Chromium CDP
+against the public HTTPS demo in `examples/quickstart`. Chromium CDP
 virtual authenticators provide native and fault-injection coverage; Playwright
-1.62.1 Credentials helpers cover passkey lifecycle and credential-inclusive
+Credentials helpers cover passkey lifecycle and credential-inclusive
 storage state through the repository's browser and HTTP adapter packages.
 
 ## Test layers
@@ -75,9 +75,9 @@ state and credentials through a full registration/authentication lifecycle using
 the project's committed browser fixture. It is intentionally not an exhaustive
 compatibility proof.
 
-The `chromium-quickstart` project runs the public localhost example using native
+The `chromium-quickstart` project runs the public example at `https://demo.webauthn.localhost:8443` using native
 JSON APIs, registration, discoverable login and logout, plus missing-capability
-feedback. It uses CDP virtual authenticators without the test-only RP shim.
+feedback. Independent browser contexts verify that discoverable login selects the credential owner and logging out one account preserves the other session. It also checks that only a signed-in owner can add a security key to an existing account.
 
 ### Protocol model tests
 
@@ -544,17 +544,12 @@ Recommendation provenance, writes a mode-0600 temporary file, and publishes it
 with an atomic rename.
 
 The committed fixture remains immutable historical provenance from Playwright
-1.60.0 and Chrome 148. Live E2E uses Playwright 1.62.1. Its Credentials API
+1.60.0 and Chrome 148. Live E2E uses the Playwright version pinned in `e2e/package.json`. Its Credentials API
 exercises capture, deletion, reseeding, and credential-inclusive storage state
 without writing passkey private material to disk. Chromium CDP remains the
 native-browser path for transport selection, UV failure, and bogus signatures.
 
-The experimental Playwright Credentials shim may omit registration
-`authenticatorData` or mirror the entire `attestationObject` into that member.
-The test-only RP normalizes only an absent value or that exact known mirror from
-the authoritative `attestationObject` before invoking the strict public browser
-decoder. Any other provided value is preserved, so the core equality check
-still rejects mismatches; production browser parsing is not relaxed.
+All browser tests use the quickstart's native JSON conversion and strict response decoder. The suite exercises malformed responses and replay through ordinary HTTP endpoints. The demo exposes no test-only routes.
 
 Current fixture coverage:
 

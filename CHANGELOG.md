@@ -50,7 +50,7 @@
   state/configuration matching; retain the low-level ceremony functions.
 - Add explicit `preset.PasskeyConfig`: discoverable credentials, required UV,
   none attestation, standard signature verification and Level 3 extensions.
-- Add the localhost quickstart with native browser JSON APIs, tested public
+- Add the multi-account HTTPS quickstart with native browser JSON APIs, passkey and security key login, a unified Playwright suite, tested public
   examples, integration guidance, and an independent consumer module.
 - Add minimum-Go and cross-platform CI coverage, project MIT license and
   private vulnerability reporting instructions.

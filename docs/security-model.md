@@ -13,9 +13,9 @@ state-bound configuration without rewriting state. Origin/algorithm list order
 is part of that comparison; changed configuration requires a new ceremony.
 Dependencies must remain stable and concurrency-safe after construction.
 
-The public quickstart is a single shared demo account on loopback HTTP. It
+The public quickstart is a multi-account demo on loopback HTTPS with host-bound `__Host-` cookies with Secure, HttpOnly and SameSite=Strict attributes. It
 enforces a fixed Host, same-origin JSON POSTs, bounded in-memory state and
-four-field conditional updates before session creation. Production applications
+a four-field conditional credential update committed atomically with session rotation. When the session store is full, an existing session can still rotate; a rejected new login leaves the credential and active sessions intact. Email labels are unverified. First registration claims a label atomically; additional credentials require an active session for its owner at both start and commit. Username-first login allows only the selected account’s registered security keys. Production applications
 must supply their own authenticated account enrollment, recovery, persistent
 storage and HTTPS session policy. Vulnerability reports go to SECURITY.md.
 
