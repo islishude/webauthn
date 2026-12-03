@@ -26,9 +26,15 @@ make demo-cert
 go run ./examples/quickstart
 ```
 
-Open [the local demo](https://demo.webauthn.localhost:8443). Register an email and a passkey or roaming security key. Passkey login is discoverable; security key login starts with the email. Sign in to add a credential to an existing account. Email addresses are demo identifiers and are not verified. Restarting loses all data. A
-browser with native WebAuthn JSON conversion APIs is required. The server only
-listens on `127.0.0.1:8443` and must not be exposed as a production service.
+Open [the local demo](https://demo.webauthn.localhost:8443). Choose the Passkey
+or Security key section to register or sign in. Registration and security key
+sign-in require an email. The Session panel shows the current account, the
+result of the last action, and guidance for browser or server errors. Sign in
+to add a credential to an existing account.
+Email addresses are demo identifiers and are not verified. Restarting loses all
+data. A browser with native WebAuthn JSON conversion APIs is required. The
+server only listens on `127.0.0.1:8443` and must not be exposed as a production
+service.
 
 If the name does not resolve locally, map `demo.webauthn.localhost` to
 `127.0.0.1` in your hosts file. Stop the manual server before running `make e2e`. Playwright starts the same quickstart once for the entire suite.

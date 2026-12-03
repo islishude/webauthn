@@ -551,6 +551,12 @@ native-browser path for transport selection, UV failure, and bogus signatures.
 
 All browser tests use the quickstart's native JSON conversion and strict response decoder. The suite exercises malformed responses and replay through ordinary HTTP endpoints. The demo exposes no test-only routes.
 
+Quickstart feedback tests cover missing email, authenticator failures, and
+server rejection. Playwright intercepts requests to verify that server overload,
+invalid responses, and network failures produce actionable messages. Assertions
+also cover session refresh failure after a completed action and verify that
+error response bodies are excluded from page feedback.
+
 Current fixture coverage:
 
 - platform-style authenticator with discoverable credential and user verification required;

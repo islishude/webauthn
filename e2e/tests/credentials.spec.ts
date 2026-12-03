@@ -37,7 +37,9 @@ test("Playwright credentials can capture, delete, and reseed a passkey", async (
   expect((await context.credentials.get({ id: credential.id })).length).toBe(0);
 
   await page.getByRole("button", { name: "Sign in with passkey" }).click();
-  await expect(page.getByTestId("status")).toHaveText("failed");
+  await expect(page.getByTestId("status")).toHaveText(
+    "The authenticator request was canceled, timed out, or could not be completed. Try again.",
+  );
 
   await context.credentials.create(credential.rpId, {
     id: credential.id,

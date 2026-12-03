@@ -7,32 +7,97 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
-    <main>
-      <h1>Local passkey demo</h1>
-      <p>
-        Register with an email to create a local demo account. Sign in before
-        adding another credential. Email ownership is not verified. Accounts
-        disappear when the server restarts.
-      </p>
-      <label>
-        Email
-        <input aria-label="Email" autocomplete="username webauthn" />
-      </label>
-      <div class="actions">
-        <button type="button" id="register-passkey">Register passkey</button>
-        <button type="button" id="register-security-key">
-          Register security key
-        </button>
-        <button type="button" id="login-passkey">Sign in with passkey</button>
-        <button type="button" id="login-security-key">
-          Sign in with security key
-        </button>
-        <button type="button" id="logout">Logout</button>
+    <main class="demo">
+      <header class="intro">
+        <div class="brand">WebAuthn</div>
+        <div>
+          <h1>Local passkey demo</h1>
+          <p>
+            Try passwordless sign-in with a passkey or a hardware security key.
+          </p>
+        </div>
+        <div class="illustration" aria-hidden="true">
+          <span class="key"></span>
+        </div>
+        <p class="demo-note">
+          Email ownership is not verified. Accounts are cleared when the server
+          restarts.
+        </p>
+      </header>
+
+      <div class="workspace">
+        <div class="workspace-heading">
+          <h2>Register or sign in</h2>
+          <p>
+            Sign in to an existing account before adding another credential.
+          </p>
+        </div>
+
+        <div class="email-field">
+          <label for="email">Email</label>
+          <input
+            id="email"
+            type="text"
+            inputmode="email"
+            autocomplete="username webauthn"
+            aria-describedby="email-help"
+            placeholder="you@example.com"
+          />
+          <p id="email-help">
+            Required for registration and security key sign-in.
+          </p>
+        </div>
+
+        <section class="credential" aria-labelledby="passkey-heading">
+          <h3 id="passkey-heading">Passkey</h3>
+          <div class="actions">
+            <button type="button" id="register-passkey" disabled>
+              Register passkey
+            </button>
+            <button class="primary" type="button" id="login-passkey" disabled>
+              Sign in with passkey
+            </button>
+          </div>
+        </section>
+
+        <section class="credential" aria-labelledby="security-key-heading">
+          <h3 id="security-key-heading">Security key</h3>
+          <div class="actions">
+            <button type="button" id="register-security-key" disabled>
+              Register security key
+            </button>
+            <button type="button" id="login-security-key" disabled>
+              Sign in with security key
+            </button>
+          </div>
+        </section>
+
+        <footer class="activity">
+          <div class="session">
+            <div>
+              <h3>Session</h3>
+              <div
+                class="session-user"
+                data-testid="current-user"
+                data-authenticated="false"
+              >
+                unauthenticated
+              </div>
+            </div>
+            <button class="logout" type="button" id="logout" disabled>
+              Logout
+            </button>
+          </div>
+          <div
+            id="status"
+            role="status"
+            data-testid="status"
+            data-state="pending"
+          >
+            Checking browser support…
+          </div>
+        </footer>
       </div>
-      <div id="status" role="status" data-testid="status">
-        Checking browser support…
-      </div>
-      <div data-testid="current-user">unauthenticated</div>
     </main>
     <script type="module" src="/app.js"></script>
   </body>
