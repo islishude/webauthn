@@ -9,7 +9,7 @@ GOFLAGS ?=
 FUZZTIME ?= 10s
 PLAYWRIGHT_CHROMIUM_EXECUTABLE ?=
 
-.PHONY: help node-deps format format-check lint test test-race test-fuzz-smoke benchmark e2e-typecheck example-build import-graph-check license-check readme-check browser-fixtures e2e e2e-headed mod-check ci-docs ci test-minimum consumer-check release-install-check
+.PHONY: demo-cert help node-deps format format-check lint test test-race test-fuzz-smoke benchmark e2e-typecheck example-build import-graph-check license-check readme-check browser-fixtures e2e e2e-headed mod-check ci-docs ci test-minimum consumer-check release-install-check
 
 help:
 	@echo 'Targets:'
@@ -29,8 +29,9 @@ help:
 	@echo '  make license-check    - verify dependency license manifest coverage'
 	@echo '  make readme-check     - verify README references compile-checked examples'
 	@echo '  make browser-fixtures - regenerate virtual-authenticator browser fixtures'
-	@echo '  make e2e              - run Playwright browser e2e tests'
-	@echo '  make e2e-headed       - run Playwright browser e2e tests headed'
+	@echo '  make demo-cert        - generate the shared local HTTPS certificate'
+	@echo '  make e2e              - run Playwright tests against the public quickstart'
+	@echo '  make e2e-headed       - run Playwright tests against the public quickstart headed'
 	@echo '  make mod-check        - verify module tidy without modifying files'
 	@echo '  make ci               - run the local CI gate'
 
@@ -119,11 +120,15 @@ readme-check:
 browser-fixtures: node-deps
 	PLAYWRIGHT_MODULE_DIR="$(CURDIR)/e2e/node_modules" PLAYWRIGHT_CHROMIUM_EXECUTABLE="$(PLAYWRIGHT_CHROMIUM_EXECUTABLE)" node scripts/generate-browser-fixtures.mjs
 
-e2e: node-deps
+demo-cert:
+	@mkdir -p .local/certs
+	mkcert -cert-file .local/certs/demo.pem -key-file .local/certs/demo-key.pem demo.webauthn.localhost
+
+e2e: node-deps demo-cert
 	npx --prefix e2e playwright install --with-deps chromium
 	npm --prefix e2e test
 
-e2e-headed: node-deps
+e2e-headed: node-deps demo-cert
 	npm --prefix e2e run test:headed
 
 mod-check:

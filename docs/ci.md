@@ -62,8 +62,7 @@ The integration gates add `make consumer-check` (an independent module under
 `make ci`. `make test-minimum` runs Go 1.27.0 tests and the consumer gate.
 GitHub's compatibility matrix runs Go 1.27.0 and the latest 1.27 patch on Linux, macOS and Windows
 with toolchain auto-upgrade disabled. The matrix is separate from Linux-only
-lint, race, fuzz and browser jobs. Public quickstart Chromium coverage runs in
-the same `make e2e` gate with an additional localhost web server.
+lint, race, fuzz and browser jobs. One Chromium project runs the entire `make e2e` suite against a single quickstart process.
 
 The consumer fixture is a public API compilation and state-codec contract, not
 a complete semantic API-diff checker. It intentionally uses no internal package.
@@ -88,8 +87,8 @@ Run these commands from the repository root.
 | `make license-check`      | Verify `docs/dependencies.json` covers every module in `go list -m all`.                | No                            |
 | `make readme-check`       | Verify README references compile-checked examples and contains no untested Go snippets. | No                            |
 | `make browser-fixtures`   | Write reviewable Playwright/Chrome fixture output to `fixtures.next.json` by default.   | Installs e2e npm dependencies |
-| `make e2e`                | Run Playwright Chromium tests against the test-only RP app.                             | Installs e2e npm dependencies |
-| `make e2e-headed`         | Run Playwright Chromium tests against the test-only RP app in headed mode.              | Installs e2e npm dependencies |
+| `make e2e`                | Run Playwright Chromium tests against the public quickstart.                            | Installs e2e npm dependencies |
+| `make e2e-headed`         | Run Playwright Chromium tests against the public quickstart in headed mode.             | Installs e2e npm dependencies |
 | `make mod-check`          | Run `go mod tidy -diff` and reject required module changes.                             | No                            |
 | `make ci-docs`            | Verify required documentation and quality config files exist.                           | No                            |
 | `make ci`                 | Run the full local quality gate.                                                        | No tracked files              |
@@ -99,13 +98,14 @@ including required Level 3 documentation, README checks, formatting, linting, un
 strict TypeScript checking, race tests, fuzz smoke tests, example builds, import
 graph checks, dependency license checks, and module hygiene.
 
-`make e2e` is intentionally separate from `make ci`. It starts the test-only
-HTTPS relying-party app under `internal/e2eapp` through Playwright's
+`make e2e` is intentionally separate from `make ci`. It starts the public
+HTTPS demo under `examples/quickstart` through Playwright's
 `webServer`, drives Chromium virtual authenticators, and verifies real browser
 registration, authentication, replay rejection, session behavior, UV failure,
 state/email binding rejection, generic error responses, and bad-signature
 rejection. It also runs Playwright Credentials passkey capture, filtering,
 deletion, reseeding, and credential-inclusive in-memory storage-state recovery.
+Run `mkcert -install` once before local E2E tests and ensure the demo hostname resolves to 127.0.0.1. Both E2E make targets run `make demo-cert`. The test launcher sets `NODE_EXTRA_CA_CERTS` to the mkcert root CA before starting Playwright. Local Chromium uses the locally trusted CA. In GitHub Actions, mkcert creates an ephemeral CA. Only the test Chromium processes use the temporary home containing its NSS trust database. The job removes both directories after the tests. The combined HTML report is under `e2e/playwright-report/`.
 The selected browser matrix remains Chromium-only.
 
 ## Formatting policy
@@ -157,7 +157,7 @@ The workflow has five jobs:
    Go 1.27.0 and the latest 1.27 patch across Linux, macOS and Windows.
 5. `e2e` runs after `docs-and-config`. It sets up Go and Node.js, restores the
    Playwright browser cache from `~/.cache/ms-playwright`, runs `make e2e`
-   against `https://localhost:8443` and the public `http://localhost:8080` demo, and uploads the Playwright HTML report on
+   against the quickstart at `https://demo.webauthn.localhost:8443`, and uploads the Playwright HTML report on
    failure.
 
 The workflow no longer detects `go.mod` before running Go checks. Missing module files, missing Go source files, format drift, lint failures, test failures, example build failures, README reference drift, or module-tidy drift are CI failures.
@@ -188,7 +188,7 @@ place separately.
 The committed Playwright 1.60.0/Chrome 148 fixture remains immutable provenance;
 upgrading the live E2E dependency does not rewrite it. Passkey private keys
 returned by Playwright Credentials or included in storage state remain in
-memory and must not be written to tracked files or uploaded artifacts.
+memory and must not be written to tracked files or uploaded artifacts. Browser tests disable tracing because Playwright and CDP calls can return private keys. Credential assertions report counts and validity checks.
 
 The Playwright e2e job is separate from browser fixture regeneration. It does
 not update committed fixtures and does not import optional browser or HTTP

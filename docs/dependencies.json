@@ -6,6 +6,13 @@
       "license": "GPL-3.0",
       "scope": "development and CI only",
       "notes": "Runs static analysis and Go formatters. Updated for Go 1.27 export-data compatibility; no protocol surface, runtime import, or public API impact. Installed separately from the project module graph."
+    },
+    {
+      "path": "filippo.io/mkcert",
+      "version": "OS package",
+      "license": "BSD-3-Clause",
+      "scope": "local demo and browser CI only",
+      "notes": "Issues the shared loopback HTTPS certificate. Installed separately. No WebAuthn protocol surface, Go module dependency, or public API impact."
     }
   ],
   "modules": [

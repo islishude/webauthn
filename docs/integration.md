@@ -4,8 +4,7 @@ Start with `preset.PasskeyConfig(rp, origins)`, customize explicitly if needed,
 then call `webauthn.New(config)` once at application startup. See the executable
 Go example attached to `New`, [passkey wiring](../examples/passkey/main.go),
 [HTTP wiring](../examples/http/main.go), and the runnable
-[quickstart](../examples/quickstart). The latter is one shared demo account,
-not an account-enrollment or account-recovery policy for a production service.
+[quickstart](../examples/quickstart). The quickstart creates in-memory demo accounts with opaque user handles. Adding a credential to an existing email requires its active session.
 
 ## Data and example paths
 
@@ -111,7 +110,7 @@ version or transaction. Create the session only after successful persistence.
 Replace the quickstart's maps with application storage, authenticated enrollment
 and recovery, HTTPS cookies, CSRF protections and rate limits before deployment.
 The public HTTP example shows primitives and account/session integration points;
-the localhost quickstart deliberately uses one shared demo account and fixed host.
+the quickstart binds its registration and username-first login state to the selected account on a fixed HTTPS origin.
 
 ## Extensions, state changes and errors
 

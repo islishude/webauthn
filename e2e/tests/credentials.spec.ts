@@ -1,9 +1,12 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
+import {
+  logout,
+  registerPasskey,
+  signInWithPasskey,
+} from "../support/account.js";
+import { baseURL, rpID } from "../support/demo.js";
 import { uniqueEmail } from "../support/test-users.js";
-
-const baseURL = "https://localhost:8443";
-const rpID = "localhost";
 
 test("Playwright credentials can capture, delete, and reseed a passkey", async ({
   page,
@@ -13,22 +16,25 @@ test("Playwright credentials can capture, delete, and reseed a passkey", async (
 
   const email = uniqueEmail("credentials-lifecycle");
   await registerPasskey(page, email);
+  await signInWithPasskey(page, email);
 
   const credentials = await context.credentials.get({ rpId: rpID });
-  expect(credentials).toHaveLength(1);
+  expect(credentials.length).toBe(1);
   const credential = credentials[0]!;
   expect(credential.rpId).toBe(rpID);
   expect(credential.id).toMatch(/^[A-Za-z0-9_-]+$/);
   expect(credential.userHandle).toMatch(/^[A-Za-z0-9_-]+$/);
-  expect(credential.privateKey).toMatch(/^[A-Za-z0-9_-]+$/);
+  expect(/^[A-Za-z0-9_-]+$/.test(credential.privateKey)).toBe(true);
   expect(credential.publicKey).toMatch(/^[A-Za-z0-9_-]+$/);
   await expect
-    .poll(async () => context.credentials.get({ id: credential.id }))
-    .toHaveLength(1);
+    .poll(
+      async () => (await context.credentials.get({ id: credential.id })).length,
+    )
+    .toBe(1);
 
   await logout(page);
   await context.credentials.delete(credential.id);
-  expect(await context.credentials.get({ id: credential.id })).toEqual([]);
+  expect((await context.credentials.get({ id: credential.id })).length).toBe(0);
 
   await page.getByRole("button", { name: "Sign in with passkey" }).click();
   await expect(page.getByTestId("status")).toHaveText("failed");
@@ -37,6 +43,7 @@ test("Playwright credentials can capture, delete, and reseed a passkey", async (
     id: credential.id,
     userHandle: credential.userHandle,
     privateKey: credential.privateKey,
+    signCount: credential.signCount,
     publicKey: credential.publicKey,
   });
   await page.getByRole("button", { name: "Sign in with passkey" }).click();
@@ -51,42 +58,28 @@ test("credential-inclusive storage state restores a passkey in a new context", a
   const storageState = await (async () => {
     await using context = await browser.newContext({
       baseURL,
-      ignoreHTTPSErrors: true,
     });
     await context.credentials.install();
     const page = await context.newPage();
     await registerPasskey(page, email);
+    await signInWithPasskey(page, email);
     await logout(page);
-    return context.storageState({ credentials: true });
+    // Finish the export before the scoped context is disposed.
+    return await context.storageState({ credentials: true });
   })();
 
   expect(
     (storageState as typeof storageState & { credentials: unknown[] })
-      .credentials,
-  ).toHaveLength(1);
+      .credentials.length,
+  ).toBe(1);
   await using restored = await browser.newContext({
     baseURL,
-    ignoreHTTPSErrors: true,
     storageState,
   });
-  expect(await restored.credentials.get({ rpId: rpID })).toHaveLength(1);
+  expect((await restored.credentials.get({ rpId: rpID })).length).toBe(1);
   const page = await restored.newPage();
   await page.goto("/");
   await page.getByRole("button", { name: "Sign in with passkey" }).click();
   await expect(page.getByTestId("status")).toHaveText("authenticated");
   await expect(page.getByTestId("current-user")).toHaveText(email);
 });
-
-async function registerPasskey(page: Page, email: string): Promise<void> {
-  await page.goto("/");
-  await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Register passkey" }).click();
-  await expect(page.getByTestId("status")).toHaveText("registered");
-  await expect(page.getByTestId("current-user")).toHaveText(email);
-}
-
-async function logout(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Logout" }).click();
-  await expect(page.getByTestId("status")).toHaveText("logged out");
-  await expect(page.getByTestId("current-user")).toHaveText("unauthenticated");
-}

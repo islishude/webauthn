@@ -3,9 +3,14 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"github.com/islishude/webauthn/protocol"
 
 	"github.com/islishude/webauthn"
 	"github.com/islishude/webauthn/internal/testceremony"
@@ -27,6 +32,9 @@ func findCookie(t *testing.T, w *httptest.ResponseRecorder, name string) *http.C
 	t.Helper()
 	for _, c := range w.Result().Cookies() {
 		if c.Name == name {
+			if !strings.HasPrefix(c.Name, "__Host-") || c.Domain != "" || c.Path != "/" || !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode {
+				t.Fatalf("invalid attributes for %s", name)
+			}
 			return c
 		}
 	}
@@ -40,10 +48,10 @@ func TestQuickstartLifecycleAndReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := a.routes()
-	f := testceremony.New(t, "localhost", a.user.ID)
-	begin := request(t, h, "/register/options", []byte(`{}`))
+	begin := request(t, h, "/register/options", []byte(`{"email":"demo"}`))
 	c := findCookie(t, begin, registrationCookie)
-	body := f.RegistrationJSON(t, a.store.registration[c.Value])
+	f := testceremony.New(t, demoRPID, a.store.registration[c.Value].UserHandle)
+	body := finishBody(t, "demo", f.RegistrationJSON(t, a.store.registration[c.Value].RegistrationState))
 	if w := request(t, h, "/register/finish", body, c); w.Code != 201 {
 		t.Fatalf("register %d %s", w.Code, w.Body)
 	}
@@ -52,7 +60,7 @@ func TestQuickstartLifecycleAndReplay(t *testing.T) {
 	}
 	begin = request(t, h, "/login/options", []byte(`{}`))
 	c = findCookie(t, begin, authenticationCookie)
-	body = f.AuthenticationJSON(t, a.store.authentication[c.Value])
+	body = finishBody(t, "", f.AuthenticationJSON(t, a.store.authentication[c.Value].AuthenticationState))
 	w := request(t, h, "/login/finish", body, c)
 	if w.Code != 200 {
 		t.Fatalf("login %d %s", w.Code, w.Body)
@@ -64,15 +72,18 @@ func TestQuickstartLifecycleAndReplay(t *testing.T) {
 	if w = request(t, h, "/logout", []byte(`{}`), session); w.Code != 200 {
 		t.Fatal(w.Code)
 	}
+	if cleared := findCookie(t, w, sessionCookie); cleared.MaxAge >= 0 {
+		t.Fatal("logout did not clear cookie")
+	}
 	if len(a.store.sessions) != 0 {
 		t.Fatal("logout retained session")
 	}
-	begin = request(t, h, "/register/options", []byte(`{}`))
+	begin = request(t, h, "/register/options", []byte(`{"email":"another"}`))
 	c = findCookie(t, begin, registrationCookie)
-	if w = request(t, h, "/register/finish", []byte(`{}`), c); w.Code != 400 {
+	if w = request(t, h, "/register/finish", []byte(`{"email":"another","credential":{}}`), c); w.Code != 400 {
 		t.Fatal(w.Code)
 	}
-	if w = request(t, h, "/register/finish", []byte(`{}`), c); w.Code != 401 {
+	if w = request(t, h, "/register/finish", []byte(`{"email":"another","credential":{}}`), c); w.Code != 401 {
 		t.Fatal("failed state retained")
 	}
 }
@@ -82,23 +93,27 @@ func TestQuickstartStoreCASAndUniqueInsert(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := testceremony.New(t, "localhost", a.user.ID)
+	handle, err := protocol.NewUserHandle([]byte("test-account"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := testceremony.New(t, demoRPID, handle)
 	f.Record.BackupEligible = true
-	if !a.store.insert(f.Record) || a.store.insert(f.Record) {
+	if !a.store.insert("demo", "", false, f.Record) || a.store.insert("demo", "", false, f.Record) {
 		t.Fatal("insert not unique")
 	}
 	u := webauthn.CredentialUpdate{ID: f.Record.ID, PreviousUVInitialized: true, BackupStateChanged: true, BackupState: true}
-	if !a.store.update(u) || a.store.update(u) {
+	if a.store.commitLogin(u, "", "first") != nil || a.store.commitLogin(u, "first", "second") == nil {
 		t.Fatal("zero-counter backup CAS failed")
 	}
 	u.PreviousBackupState = true
 	u.PreviousUVInitialized = false
-	if a.store.update(u) {
+	if a.store.commitLogin(u, "first", "second") == nil {
 		t.Fatal("stale UV accepted")
 	}
 	u.PreviousUVInitialized = true
 	u.PreviousAuthenticatorAttachment = "platform"
-	if a.store.update(u) {
+	if a.store.commitLogin(u, "first", "second") == nil {
 		t.Fatal("stale attachment accepted")
 	}
 }
@@ -108,12 +123,22 @@ func TestQuickstartRejectsCrossOrigin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, demoOrigin+"/register/options", nil)
-	r.Header.Set("Origin", "https://evil.example")
-	w := httptest.NewRecorder()
-	a.routes().ServeHTTP(w, r)
-	if w.Code != 403 {
-		t.Fatal(w.Code)
+	for _, tc := range []struct{ host, origin string }{
+		{"localhost:8080", demoOrigin},
+		{demoRPID + ":8080", demoOrigin},
+		{demoHost, "http://" + demoHost},
+		{demoHost, "https://" + demoRPID + ":8080"},
+		{demoHost, "https://evil.example"},
+	} {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, demoOrigin+"/register/options", nil)
+		r.Host = tc.host
+		r.Header.Set("Origin", tc.origin)
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		a.routes().ServeHTTP(w, r)
+		if w.Code != http.StatusForbidden {
+			t.Errorf("host %q origin %q: got %d", tc.host, tc.origin, w.Code)
+		}
 	}
 }
 
@@ -124,18 +149,22 @@ func TestQuickstartRejectsRiskBeforePersistence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			f := testceremony.New(t, "localhost", a.user.ID)
+			handle, err := protocol.NewUserHandle([]byte("test-account"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			f := testceremony.New(t, demoRPID, handle)
 			if risk == "clone" {
 				f.Record.SignCount = 1
 			} else {
 				f.Record.UVInitialized = false
 			}
-			if !a.store.insert(f.Record) {
+			if !a.store.insert("demo", "", false, f.Record) {
 				t.Fatal("insert failed")
 			}
 			begin := request(t, a.routes(), "/login/options", []byte(`{}`))
 			c := findCookie(t, begin, authenticationCookie)
-			body := f.AuthenticationJSON(t, a.store.authentication[c.Value])
+			body := finishBody(t, "", f.AuthenticationJSON(t, a.store.authentication[c.Value].AuthenticationState))
 			result := request(t, a.routes(), "/login/finish", body, c)
 			if result.Code != http.StatusUnauthorized || len(a.store.sessions) != 0 {
 				t.Fatal("risk created session")
@@ -149,4 +178,13 @@ func TestQuickstartRejectsRiskBeforePersistence(t *testing.T) {
 			}
 		})
 	}
+}
+
+func finishBody(t *testing.T, email string, credential []byte) []byte {
+	t.Helper()
+	b, err := json.Marshal(finishRequest{email, jsontext.Value(credential)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }

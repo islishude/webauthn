@@ -18,16 +18,20 @@ go get github.com/islishude/webauthn
 
 Start with the executable [`ExampleNew`](relying_party_test.go) and the
 [integration guide](docs/integration.md). To try the browser demo from a
-library checkout, run:
+library checkout, install mkcert and run from the repository root:
 
 ```sh
+mkcert -install
+make demo-cert
 go run ./examples/quickstart
 ```
 
-Open [the local demo](http://localhost:8080). It uses a single shared demo
-account and memory-only credentials/sessions. Restarting loses all data. A
+Open [the local demo](https://demo.webauthn.localhost:8443). Register an email and a passkey or roaming security key. Passkey login is discoverable; security key login starts with the email. Sign in to add a credential to an existing account. Email addresses are demo identifiers and are not verified. Restarting loses all data. A
 browser with native WebAuthn JSON conversion APIs is required. The server only
-listens on `127.0.0.1:8080` and must not be exposed as a production service.
+listens on `127.0.0.1:8443` and must not be exposed as a production service.
+
+If the name does not resolve locally, map `demo.webauthn.localhost` to
+`127.0.0.1` in your hosts file. Stop the manual server before running `make e2e`. Playwright starts the same quickstart once for the entire suite.
 
 For your application, create explicit configuration with `preset.PasskeyConfig`
 and validate it once with `webauthn.New`. Then:

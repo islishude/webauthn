@@ -2,8 +2,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "playwright test",
-    "test:headed": "playwright test --headed",
+    "test": "sh ../scripts/run-e2e.sh",
+    "test:headed": "sh ../scripts/run-e2e.sh --headed",
     "report": "playwright show-report"
   },
   "devDependencies": {

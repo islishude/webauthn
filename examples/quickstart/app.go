@@ -1,8 +1,10 @@
 package main
 
 import (
-	"crypto/rand"
 	"embed"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"io"
 	"io/fs"
 	"mime"
 	"net/http"
@@ -17,19 +19,21 @@ import (
 //go:embed static/*
 var assets embed.FS
 
-const demoOrigin = "http://localhost:8080"
-const registrationCookie = "demo-registration"
-const authenticationCookie = "demo-authentication"
-const sessionCookie = "demo-session"
+const demoRPID = "demo.webauthn.localhost"
+const demoHost = demoRPID + ":8443"
+const demoOrigin = "https://" + demoHost
+const registrationCookie = "__Host-demo-registration"
+const authenticationCookie = "__Host-demo-authentication"
+const sessionCookie = "__Host-demo-session"
 
 type app struct {
-	rp    *webauthn.RelyingParty
-	store *memoryStore
-	user  protocol.UserEntity
+	rp          *webauthn.RelyingParty
+	store       *memoryStore
+	securityKey *webauthn.RelyingParty
 }
 
 func newApp() (*app, error) {
-	config, err := preset.PasskeyConfig(protocol.RPEntity{ID: "localhost", Name: "Passkey demo"}, webauthn.OriginPolicy{AllowedOrigins: []string{demoOrigin}})
+	config, err := preset.PasskeyConfig(protocol.RPEntity{ID: demoRPID, Name: "Passkey demo"}, webauthn.OriginPolicy{AllowedOrigins: []string{demoOrigin}})
 	if err != nil {
 		return nil, err
 	}
@@ -37,15 +41,16 @@ func newApp() (*app, error) {
 	if err != nil {
 		return nil, err
 	}
-	var raw [32]byte
-	if _, err = rand.Read(raw[:]); err != nil {
-		return nil, err
+	config.Registration.AuthenticatorSelection = &protocol.AuthenticatorSelectionCriteria{
+		AuthenticatorAttachment: protocol.AuthenticatorAttachmentCrossPlatform,
+		ResidentKey:             protocol.ResidentKeyDiscouraged, UserVerification: protocol.UserVerificationPreferred,
 	}
-	handle, err := protocol.NewUserHandle(raw[:])
+	config.Authentication.UserVerification = protocol.UserVerificationPreferred
+	keyRP, err := webauthn.New(config)
 	if err != nil {
 		return nil, err
 	}
-	return &app{rp: rp, store: newMemoryStore(), user: protocol.UserEntity{ID: handle, Name: "demo", DisplayName: "Local demo account"}}, nil
+	return &app{rp: rp, securityKey: keyRP, store: newMemoryStore()}, nil
 }
 
 func (a *app) routes() http.Handler {
@@ -66,7 +71,7 @@ func (a *app) routes() http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 		// Fixed host and Origin protect this localhost demo, including against DNS rebinding.
-		if r.Host != "localhost:8080" {
+		if r.Host != demoHost {
 			fail(w, http.StatusForbidden)
 			return
 		}
@@ -90,151 +95,41 @@ func cookieID(r *http.Request, name string) string {
 	return c.Value
 }
 func setCookie(w http.ResponseWriter, name, id string, seconds int) {
-	// Secure is false only because this demo is fixed to loopback HTTP.
-	http.SetCookie(w, &http.Cookie{Name: name, Value: id, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: seconds}) //nolint:gosec // This example only serves fixed-host loopback HTTP, never production HTTPS.
+	http.SetCookie(w, &http.Cookie{Name: name, Value: id, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: seconds})
 }
 
-func (a *app) beginRegistration(w http.ResponseWriter, r *http.Request) {
-	start, err := a.rp.StartRegistration(r.Context(), webauthn.RegistrationRequest{User: a.user, ExcludeCredentials: a.store.descriptors()})
-	if err != nil {
-		fail(w, http.StatusInternalServerError)
-		return
-	}
-	id, err := token()
-	if err != nil {
-		fail(w, http.StatusInternalServerError)
-		return
-	}
-	a.store.mu.Lock()
-	a.store.prune(time.Now())
-	delete(a.store.registration, cookieID(r, registrationCookie))
-	if len(a.store.registration) >= 128 {
-		a.store.mu.Unlock()
-		fail(w, http.StatusTooManyRequests)
-		return
-	}
-	a.store.registration[id] = start.State
-	a.store.mu.Unlock()
-	setCookie(w, registrationCookie, id, int(webauthn.DefaultChallengeTTL/time.Second))
-	_ = webauthnhttp.WriteCreationOptions(w, start.Options)
+type optionsRequest struct {
+	Email string `json:"email"`
+	Mode  string `json:"mode"`
+}
+type finishRequest struct {
+	Email      string         `json:"email"`
+	Credential jsontext.Value `json:"credential"`
 }
 
-func (a *app) finishRegistration(w http.ResponseWriter, r *http.Request) {
-	id := cookieID(r, registrationCookie)
-	a.store.mu.Lock()
-	a.store.prune(time.Now())
-	state, ok := a.store.registration[id]
-	delete(a.store.registration, id)
-	a.store.mu.Unlock()
-	setCookie(w, registrationCookie, "", -1)
-	if !ok {
-		fail(w, http.StatusUnauthorized)
-		return
-	}
-	response, err := webauthnhttp.ReadRegistrationResponse(r, 0)
+func readJSON(w http.ResponseWriter, r *http.Request, v any) error {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, webauthnhttp.DefaultMaxBodyBytes))
 	if err != nil {
-		fail(w, http.StatusBadRequest)
-		return
+		return err
 	}
-	result, err := a.rp.FinishRegistration(r.Context(), webauthn.RegistrationVerification{State: state, Response: response})
-	if err != nil {
-		fail(w, http.StatusUnauthorized)
-		return
-	}
-	if !a.store.insert(result.Credential) {
-		fail(w, http.StatusConflict)
-		return
-	}
-	_ = webauthnhttp.WriteJSON(w, http.StatusCreated, map[string]bool{"registered": true})
+	return json.Unmarshal(data, v)
 }
-
-func (a *app) beginAuthentication(w http.ResponseWriter, r *http.Request) {
-	start, err := a.rp.StartAuthentication(r.Context(), webauthn.AuthenticationRequest{})
-	if err != nil {
-		fail(w, http.StatusInternalServerError)
-		return
+func (a *app) policy(mode string) *webauthn.RelyingParty {
+	switch mode {
+	case "roaming":
+		return a.securityKey
+	case "platform", "":
+		return a.rp
+	default:
+		return nil
 	}
-	id, err := token()
-	if err != nil {
-		fail(w, http.StatusInternalServerError)
-		return
-	}
-	a.store.mu.Lock()
-	a.store.prune(time.Now())
-	delete(a.store.authentication, cookieID(r, authenticationCookie))
-	if len(a.store.authentication) >= 128 {
-		a.store.mu.Unlock()
-		fail(w, http.StatusTooManyRequests)
-		return
-	}
-	a.store.authentication[id] = start.State
-	a.store.mu.Unlock()
-	setCookie(w, authenticationCookie, id, int(webauthn.DefaultChallengeTTL/time.Second))
-	_ = webauthnhttp.WriteRequestOptions(w, start.Options)
 }
-
-func (a *app) finishAuthentication(w http.ResponseWriter, r *http.Request) {
-	id := cookieID(r, authenticationCookie)
-	a.store.mu.Lock()
-	a.store.prune(time.Now())
-	state, ok := a.store.authentication[id]
-	delete(a.store.authentication, id)
-	a.store.mu.Unlock()
-	setCookie(w, authenticationCookie, "", -1)
-	if !ok {
-		fail(w, http.StatusUnauthorized)
-		return
-	}
-	response, err := webauthnhttp.ReadAuthenticationResponse(r, 0)
-	if err != nil {
-		fail(w, http.StatusBadRequest)
-		return
-	}
-	credential, ok := a.store.lookup(response.RawID, response.UserHandle)
-	if !ok {
-		fail(w, http.StatusUnauthorized)
-		return
-	}
-	result, err := a.rp.FinishAuthentication(r.Context(), webauthn.AuthenticationVerification{State: state, Response: response, Credential: credential})
-	if err != nil {
-		fail(w, http.StatusUnauthorized)
-		return
-	}
-	// This demo rejects risk signals; the library preset only reports clone risk.
-	if result.Counter.CloneRisk || result.UVInitializationPending {
-		fail(w, http.StatusUnauthorized)
-		return
-	}
-	if !a.store.update(result.Update) {
-		fail(w, http.StatusConflict)
-		return
-	}
-	// Identity is trusted only after verification and successful conditional persistence.
-	id, err = token()
-	if err != nil {
-		fail(w, http.StatusInternalServerError)
-		return
-	}
-	a.store.mu.Lock()
-	a.store.prune(time.Now())
-	delete(a.store.sessions, cookieID(r, sessionCookie))
-	if len(a.store.sessions) >= 128 {
-		a.store.mu.Unlock()
-		fail(w, http.StatusTooManyRequests)
-		return
-	}
-	a.store.sessions[id] = time.Now().Add(time.Hour)
-	a.store.mu.Unlock()
-	setCookie(w, sessionCookie, id, 3600)
-	_ = webauthnhttp.WriteJSON(w, http.StatusOK, map[string]bool{"authenticated": true})
-}
-
 func (a *app) me(w http.ResponseWriter, r *http.Request) {
 	a.store.mu.Lock()
 	a.store.prune(time.Now())
-	_, ok := a.store.sessions[cookieID(r, sessionCookie)]
+	session, ok := a.store.sessions[cookieID(r, sessionCookie)]
 	a.store.mu.Unlock()
-	_ = webauthnhttp.WriteJSON(w, http.StatusOK, map[string]bool{"authenticated": ok})
+	_ = webauthnhttp.WriteJSON(w, http.StatusOK, map[string]any{"authenticated": ok, "user": map[string]string{"email": session.email}})
 }
 
 func (a *app) logout(w http.ResponseWriter, r *http.Request) {
